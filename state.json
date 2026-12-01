@@ -433,7 +433,18 @@
   ],
   "dmca": [
     "https://github.com/github/dmca/blob/master/2026/11/2026-11-24-take-two.md",
-    "https://github.com/github/dmca/blob/master/2026/11/2026-11-18-take-two-4.md"
+    "https://github.com/github/dmca/blob/master/2026/11/2026-11-18-take-two-4.md",
+    "https://github.com/github/dmca/blob/master/2026/12/2026-12-01-take-two.md",
+    "https://github.com/github/dmca/blob/master/2026/12/2026-12-01-take-two-2.md",
+    "https://github.com/github/dmca/blob/master/2026/12/2026-12-01-take-two-3.md",
+    "https://github.com/github/dmca/blob/master/2026/12/2026-12-01-take-two-4.md",
+    "https://github.com/github/dmca/blob/master/2026/12/2026-12-01-take-two-5.md",
+    "https://github.com/github/dmca/blob/master/2026/12/2026-12-01-take-two-6.md",
+    "https://github.com/github/dmca/blob/master/2026/12/2026-12-01-take-two-7.md",
+    "https://github.com/github/dmca/blob/master/2026/12/2026-12-01-take-two-8.md",
+    "https://github.com/github/dmca/blob/master/2026/12/2026-12-01-take-two-9.md",
+    "https://github.com/github/dmca/blob/master/2026/12/2026-12-01-take-two-10.md",
+    "https://github.com/github/dmca/blob/master/2026/12/2026-12-01-take-two-11.md"
   ],
   "exeStatus": "released",
   "pendingCandidates": [
@@ -543,7 +554,12 @@
     "MandyFR/mandy (69)",
     "LarpoyaZenin/Napoleon (36)",
     "MacAttack1/lockhart (71)",
-    "0xjohnnydev/VIctory-macOS-halfwave50 (98)"
+    "0xjohnnydev/VIctory-macOS-halfwave50 (98)",
+    "0x000NULL/vicerpf — инструмент (44)",
+    "tshadofr/Leila (54)",
+    "EternaPeptix/ink (98)",
+    "MandyFR/mandy (83)",
+    "TheSatyam-Singh/WasmPort (63)"
   ],
   "digestDate": "2026-12-01"
 }
