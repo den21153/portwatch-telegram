@@ -444,7 +444,14 @@
     "https://github.com/github/dmca/blob/master/2026/12/2026-12-01-take-two-8.md",
     "https://github.com/github/dmca/blob/master/2026/12/2026-12-01-take-two-9.md",
     "https://github.com/github/dmca/blob/master/2026/12/2026-12-01-take-two-10.md",
-    "https://github.com/github/dmca/blob/master/2026/12/2026-12-01-take-two-11.md"
+    "https://github.com/github/dmca/blob/master/2026/12/2026-12-01-take-two-11.md",
+    "https://github.com/github/dmca/blob/master/2026/12/2026-12-03-take-two.md",
+    "https://github.com/github/dmca/blob/master/2026/12/2026-12-03-take-two-2.md",
+    "https://github.com/github/dmca/blob/master/2026/12/2026-12-03-take-two-3.md",
+    "https://github.com/github/dmca/blob/master/2026/12/2026-12-03-take-two-4.md",
+    "https://github.com/github/dmca/blob/master/2026/12/2026-12-03-take-two-5.md",
+    "https://github.com/github/dmca/blob/master/2026/12/2026-12-03-take-two-7.md",
+    "https://github.com/github/dmca/blob/master/2026/12/2026-12-03-take-two-8.md"
   ],
   "exeStatus": "released",
   "pendingCandidates": [
@@ -546,7 +553,13 @@
     "re-obscura/wine-city-archive (64)",
     "hanpa111/leonida-meshcompute (55)",
     "cat-project-hat/wave64 (77)",
-    "cyberpulse2077/OpenSix — инструмент (65)"
+    "cyberpulse2077/OpenSix — инструмент (65)",
+    "mavis140/mavis-9070xt (56)",
+    "re-obscura/wine-city (54)",
+    "modpapi/scripthook-vi (79)",
+    "Utkar5hM/iron-biscuit (90)",
+    "hanpa111/leonida-meshcompute (69)",
+    "cyberpulse2077/OpenSix — инструмент (64)"
   ],
   "digestDate": "2026-12-03"
 }
