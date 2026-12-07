@@ -1,9 +1,9 @@
-"""PortWatch VI -> Telegram.
+"""PortWatch VI -> Telegram: news and the pinned post.
 
 Two sources, one bot:
 
 * the RSS feed at /news/feed.xml - the site's news articles;
-* /data/tracker.json - the change feed, DMCA notices and the executable status.
+* /data/pinned.json - the pinned message from the site's creator (4lwayz).
 
 Only new entries are sent. Translations to Russian go through Google's public
 translate endpoint and fall back to the original text when it fails. Everything
@@ -29,14 +29,13 @@ import time
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
-from datetime import datetime, timedelta, timezone
 
 FEED_URL = "https://portwatch-vi.xyz/news/feed.xml"
-TRACKER_URL = "https://portwatch-vi.xyz/data/tracker.json"
+PINNED_URL = "https://portwatch-vi.xyz/data/pinned.json"
 SITE_URL = "https://portwatch-vi.xyz"
 STATE_FILE = "state.json"
 MAX_SEEN = 300
-MAX_MESSAGE_CHARS = 3500  # Telegram hard limit is 4096; leave room for the header
+MAX_SUMMARY_CHARS = 2500
 
 DRY_RUN = "--dry-run" in sys.argv
 TOKEN = os.environ.get("TELEGRAM_TOKEN", "").strip()
@@ -45,8 +44,6 @@ if DRY_RUN:
     STATE_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "state.dryrun.json")
 
 _TRANSLATIONS: dict[str, str] = {}
-_SCOUT_RE = re.compile(r"^Scout spotted (\S+) \((?:([^,]+), )?substance (\d+)\)")
-_KIND_RU = {"possible effort": "", "tool": "инструмент", "project": "проект"}
 
 
 def esc(value: str) -> str:
@@ -61,14 +58,6 @@ def fetch(url: str) -> bytes:
     request = urllib.request.Request(url, headers={"User-Agent": "portwatch-telegram/1.0"})
     with urllib.request.urlopen(request, timeout=30) as response:
         return response.read()
-
-
-def fetch_tracker() -> dict | None:
-    try:
-        return json.loads(fetch(TRACKER_URL))
-    except Exception as error:  # noqa: BLE001 - any network/parse issue is non-fatal
-        print(f"tracker unavailable: {error}", file=sys.stderr)
-        return None
 
 
 def translate_chunk(text: str) -> str:
@@ -166,11 +155,7 @@ def load_state() -> dict:
         data = {}
     data.setdefault("initialized", False)
     data.setdefault("seen", [])
-    data.setdefault("changes", [])
-    data.setdefault("dmca", [])
-    data.setdefault("exeStatus", "")
-    data.setdefault("pendingCandidates", [])
-    data.setdefault("digestDate", "")
+    data.setdefault("pinned", "")
     return data
 
 
@@ -181,8 +166,6 @@ def save_state(state: dict) -> None:
 
 
 def send(text: str) -> None:
-    # A short preview in the workflow log makes it obvious what language a
-    # message went out in, without exposing the whole text.
     print("[send] " + text.replace("\n", " ")[:100])
     if DRY_RUN:
         print("--- would send ---")
@@ -206,131 +189,49 @@ def send(text: str) -> None:
         raise RuntimeError(f"telegram error: {body}")
 
 
-def pack_messages(header: str, lines: list[str], footer: str) -> list[str]:
-    """Split lines into as few Telegram-sized messages as needed."""
-    messages, current = [], ""
-    for line in lines:
-        candidate = f"{current}\n{line}" if current else line
-        if len(candidate) + len(header) + len(footer) > MAX_MESSAGE_CHARS and current:
-            messages.append(f"{header}\n\n{current}\n\n{footer}")
-            current = line
-        else:
-            current = candidate
-    if current:
-        messages.append(f"{header}\n\n{current}\n\n{footer}")
-    return messages
-
-
 def format_news(item: dict) -> str:
     parts = [f"<b>{esc(translate(item['title']))}</b>"]
     if item["category"]:
         parts.append(f"<i>{esc(item['category'])}</i>")
-    if item["summary"]:
-        parts.append(esc(translate(item["summary"])))
+    summary = translate(item["summary"])
+    if len(summary) > MAX_SUMMARY_CHARS:
+        summary = summary[:MAX_SUMMARY_CHARS].rstrip() + "…"
+    if summary:
+        parts.append(esc(summary))
     parts.append(item["link"])
     return "\n\n".join(parts)
 
 
-def tracker_messages(state: dict, tracker: dict) -> list[str]:
-    """Build messages for the tracker and update the matching state fields."""
-    messages = []
-
-    seen_changes = set(state["changes"])
-    candidates, notices = [], []
-    for change in tracker.get("changes") or []:
-        text = (change.get("text") or "").strip()
-        if not text:
-            continue
-        key = fingerprint(change.get("date", "") + "|" + text)
-        if key in seen_changes:
-            continue
-        state["changes"].append(key)
-        match = _SCOUT_RE.match(text)
-        if match:
-            name = match.group(1)
-            kind = (match.group(2) or "").strip()
-            score = match.group(3)
-            label = _KIND_RU.get(kind, translate(kind) if kind else "")
-            candidates.append(f"{name} ({score})" if not label else f"{name} — {label} ({score})")
-        else:
-            notices.append(text)
-    state["changes"] = state["changes"][:400]
-
-    if notices:
-        lines = [f"• {esc(translate(notice))}" for notice in notices]
-        messages.extend(
-            pack_messages(
-                "<b>PortWatch: что изменилось</b>",
-                lines,
-                f"{SITE_URL}/#changes",
-            )
-        )
-
-    if candidates:
-        # The scout finds dozens of repositories a day and almost all are
-        # clones or empty. Keep them for one daily digest instead of sending a
-        # message every run.
-        known = set(state["pendingCandidates"])
-        for name in candidates:
-            if name not in known:
-                state["pendingCandidates"].append(name)
-                known.add(name)
-        state["pendingCandidates"] = state["pendingCandidates"][-200:]
-
-    seen_dmca = set(state["dmca"])
-    for notice in tracker.get("dmca") or []:
-        url = (notice.get("url") or "").strip()
-        if not url or url in seen_dmca:
-            continue
-        tracked = ", ".join(notice.get("tracked") or []) or "—"
-        messages.append(
-            "<b>DMCA-уведомление</b>\n\n"
-            f"Затронутые проекты: {esc(tracked)}\n"
-            f"Дата: {esc(notice.get('date', ''))}\n\n{url}"
-        )
-        state["dmca"].append(url)
-
-    exe = tracker.get("exe") or {}
-    status = (exe.get("status") or "").strip()
-    if status and status != state["exeStatus"]:
-        if state["exeStatus"]:
-            note = (exe.get("note") or "").strip()
-            messages.append(
-                f"<b>Статус exe на PortWatch: {esc(status)}</b>"
-                + (f"\n\n{esc(translate(note))}" if note else "")
-                + f"\n\n{SITE_URL}/#top"
-            )
-        state["exeStatus"] = status
-
-    return messages
-
-
-def candidate_digest(state: dict) -> str | None:
-    """One short message a day listing what the scout found since yesterday."""
-    msk = datetime.now(timezone.utc) + timedelta(hours=3)
-    today = msk.date().isoformat()
-    if msk.hour < 9 or state.get("digestDate") == today:
+def fetch_pinned() -> dict | None:
+    try:
+        return json.loads(fetch(PINNED_URL))
+    except Exception as error:  # noqa: BLE001 - the pinned post is optional
+        print(f"pinned unavailable: {error}", file=sys.stderr)
         return None
-    state["digestDate"] = today
 
-    pending = state.get("pendingCandidates") or []
-    if not pending:
+
+def pinned_key(pinned: dict) -> str:
+    text = (pinned.get("text") or "").strip()
+    updated = (pinned.get("updated") or "").strip()
+    return updated or fingerprint(text)
+
+
+def pinned_message(state: dict, pinned: dict | None) -> str | None:
+    if not pinned or not pinned.get("show", True):
         return None
-    state["pendingCandidates"] = []
+    text = (pinned.get("text") or "").strip()
+    if not text:
+        return None
+    key = pinned_key(pinned)
+    if key == state.get("pinned"):
+        return None
+    state["pinned"] = key
+    name = (pinned.get("name") or "4lwayz").strip()
 
-    def score_of(entry: str) -> int:
-        match = re.search(r"\((\d+)\)$", entry)
-        return int(match.group(1)) if match else 0
-
-    ranked = sorted(pending, key=score_of, reverse=True)
-    shown = ranked[:15]
-    lines = [f"• {esc(name)}" for name in shown]
-    if len(pending) > len(shown):
-        lines.append(f"… и ещё {len(pending) - len(shown)}")
     return (
-        f"<b>PortWatch: новые кандидаты за сутки ({len(pending)})</b>\n\n"
-        + "\n".join(lines)
-        + f"\n\n{SITE_URL}/#inbox"
+        f"<b>{esc(name)} · PortWatch</b>\n\n"
+        f"{esc(translate(text))}\n\n"
+        f"{SITE_URL}/"
     )
 
 
@@ -344,45 +245,30 @@ def main() -> int:
         return 2
 
     items = parse_feed(fetch(FEED_URL))
-    tracker = fetch_tracker()
+    pinned = fetch_pinned()
     state = load_state()
 
     if not state["initialized"]:
         state["seen"] = [item["guid"] for item in items][:MAX_SEEN]
         state["initialized"] = True
-        if tracker:
-            for change in tracker.get("changes") or []:
-                text = (change.get("text") or "").strip()
-                if text:
-                    state["changes"].append(
-                        fingerprint(change.get("date", "") + "|" + text)
-                    )
-            state["changes"] = state["changes"][:400]
-            state["dmca"] = [n.get("url", "") for n in tracker.get("dmca") or [] if n.get("url")]
-            state["exeStatus"] = ((tracker.get("exe") or {}).get("status") or "").strip()
+        if pinned:
+            state["pinned"] = pinned_key(pinned)
         save_state(state)
         send(
             "<b>PortWatch VI</b>: уведомления включены.\n\n"
             f"Новостей в ленте сейчас: {len(items)}. "
-            "Дальше буду присылать только новое: статьи, изменения по проектам "
-            "и DMCA-уведомления."
+            "Дальше буду присылать только новые статьи и закреплённые сообщения 4lwayz."
         )
         return 0
 
     sent = 0
 
-    if tracker:
-        for message in tracker_messages(state, tracker):
-            send(message)
-            sent += 1
-            if not DRY_RUN:
-                time.sleep(1.2)
-        digest = candidate_digest(state)
-        if digest:
-            send(digest)
-            sent += 1
-            if not DRY_RUN:
-                time.sleep(1.2)
+    message = pinned_message(state, pinned)
+    if message:
+        send(message)
+        sent += 1
+        if not DRY_RUN:
+            time.sleep(1.2)
 
     seen = set(state["seen"])
     fresh_news = [item for item in items if item["guid"] not in seen]
